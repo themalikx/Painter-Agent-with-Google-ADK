@@ -13,3 +13,8 @@ __pycache__/
 
 # ADK local session data (created by `adk web`)
 .adk/
+
+# Web UI test sessions (adk web saves to output/<session id>/). Only main.py runs
+# (output/run_*) belong in the repository.
+output/*
+!output/run_*/
