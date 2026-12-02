@@ -12,7 +12,7 @@ docstrings below are written for the model.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 from google.adk.tools.tool_context import ToolContext
 from PIL import ImageColor
@@ -24,8 +24,12 @@ MIN_POLYGON_POINTS = 3
 
 
 def _parse_color(color: str) -> tuple[int, int, int]:
-    """Turn a colour string into an RGB tuple. Raises ValueError if it is invalid."""
-    return ImageColor.getrgb(color.strip())[:3]
+    """Turn a colour string into an RGB tuple. Raises ValueError if it is invalid.
+
+    The model sometimes wraps the value in extra quotes (e.g. '"#FFA500"'),
+    so surrounding quotes and spaces are removed first.
+    """
+    return ImageColor.getrgb(color.strip().strip("\"'").strip())[:3]
 
 
 def _error(message: str) -> dict[str, Any]:
@@ -35,7 +39,7 @@ def _error(message: str) -> dict[str, Any]:
 def _ok(canvas: Canvas, description: str) -> dict[str, Any]:
     """Record a successful drawing step in the canvas history. Call it while holding the lock."""
     canvas.history.append(description)
-    return {"status": "success", "result": f"Drew {description}."}
+    return {"status": "success", "result": f"Done: {description}."}
 
 
 def _ordered_box(x1: int, y1: int, x2: int, y2: int) -> tuple[int, int, int, int]:
@@ -129,10 +133,10 @@ def draw_line(
     x1: int,
     y1: int,
     x2: int,
-    y2: int,
     color: str,
     width: int,
     tool_context: ToolContext,
+    y2: Optional[int] = None,
 ) -> dict[str, Any]:
     """Draws a straight line between two points.
 
@@ -143,9 +147,10 @@ def draw_line(
         x1: X of the start point (0-199).
         y1: Y of the start point (0-199).
         x2: X of the end point (0-199).
-        y2: Y of the end point (0-199).
         color: Line colour, e.g. "#FFD166" or "white".
         width: Line thickness in pixels (1-20).
+        y2: Y of the end point (0-199). If left out, y2 = y1, which gives a
+            horizontal line (useful for water reflections).
 
     Returns:
         A dict with "status" and a short description of what was drawn.
@@ -156,6 +161,8 @@ def draw_line(
         rgb = _parse_color(color)
     except ValueError:
         return _error(f"Unknown colour '{color}'. Use a hex code like '#FF8800'.")
+    if y2 is None:
+        y2 = y1
     canvas = get_canvas(tool_context.session.id)
     with canvas.lock:
         canvas.draw().line((x1, y1, x2, y2), fill=rgb, width=width)
@@ -180,7 +187,11 @@ def draw_polygon(
     Returns:
         A dict with "status" and a short description of what was drawn.
     """
-    if len(points) % 2 != 0 or len(points) < 2 * MIN_POLYGON_POINTS:
+    if len(points) % 2 != 0:
+        # The model often forgets the very last y value. A polygon closes
+        # itself, so the unpaired trailing number is dropped instead of failing.
+        points = points[:-1]
+    if len(points) < 2 * MIN_POLYGON_POINTS:
         return _error(
             "points must be a flat list of x,y pairs with at least 3 points, "
             "e.g. [20, 140, 70, 60, 120, 140]."

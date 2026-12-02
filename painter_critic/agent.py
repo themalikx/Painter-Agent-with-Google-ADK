@@ -10,6 +10,9 @@ One loop iteration is one round: the Painter draws, then the Critic reviews.
 The loop ends when the Critic calls ADK's built-in exit_loop tool, which
 escalates and stops the LoopAgent, or after 30 rounds. No Python loop drives
 the agents; ADK runs the rounds.
+
+`root_agent` is exposed at module level, so `adk web .` (run from the project
+root) finds this agent as the app "painter_critic".
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from google.adk.tools import exit_loop
 from google.genai import types
 
 from .callbacks import (
+    ensure_stop_calls_exit_loop,
     save_critique,
     save_round_image,
     show_canvas_to_critic,
@@ -75,9 +79,10 @@ critic = LlmAgent(
     tools=[exit_loop],
     output_key=STATE_FEEDBACK,  # the review is passed to the Painter's next round
     include_contents="none",
-    generate_content_config=types.GenerateContentConfig(temperature=0.2),
+    generate_content_config=types.GenerateContentConfig(temperature=0.0),
     before_model_callback=show_canvas_to_critic,
-    after_model_callback=save_critique,
+    # First save the review, then make sure a STOP decision really ends the loop.
+    after_model_callback=[save_critique, ensure_stop_calls_exit_loop],
 )
 
 root_agent = LoopAgent(

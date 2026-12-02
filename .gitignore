@@ -10,3 +10,6 @@ __pycache__/
 .DS_Store
 .vscode/
 .idea/
+
+# ADK local session data (created by `adk web`)
+.adk/

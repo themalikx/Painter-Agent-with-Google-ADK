@@ -5,7 +5,17 @@ Two agents work together to make a digital painting. The **Painter** draws on a
 image and gives structured feedback. The two take turns in rounds until the
 Critic decides the painting is finished, or until 30 rounds have passed.
 
-![Progression of the painting](docs/progression.png)
+![Progression of the painting, one tile per round](docs/progression.png)
+
+## Contents
+
+1. [Subject prompt](#subject-prompt)
+2. [How to run](#how-to-run)
+3. [Submitted run: images and conversation log](#submitted-run-images-and-conversation-log)
+4. [Design pattern and why](#design-pattern-and-why)
+5. [Tools and why](#tools-and-why)
+6. [Other design choices](#other-design-choices)
+7. [Observations on the Painter's output images](#observations-on-the-painters-output-images)
 
 ## Subject prompt
 
@@ -16,180 +26,310 @@ Critic decides the painting is finished, or until 30 rounds have passed.
 > lines. A dark silhouette of a tree with a trunk and a round crown on the left
 > shore. A few soft pink clouds in the sky.
 
-It is defined in [`painter_critic/prompts.py`](painter_critic/prompts.py) as `SUBJECT_PROMPT`.
+It is defined in [`painter_critic/prompts.py`](painter_critic/prompts.py) as
+`SUBJECT_PROMPT`. A landscape fits the task well: it is made of large, clear
+shapes, so progress shows from round to round, and each element can be
+checked one at a time.
 
 ## How to run
 
-Requirements: Python 3.11 or newer, and access to the University of Oulu
-network or VPN, because the Lehmus AI API is only reachable from there.
+You need Python 3.11 or newer, and access to the University of Oulu network or
+VPN, because the Lehmus AI API is only reachable from there.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.txt      # google-adk==2.14.1, litellm==1.109.1, ...
 python -c "import google.adk; print(google.adk.__version__)"   # prints 2.14.1
 
 cp .env.example .env                 # then put the Lehmus API key in .env
-python main.py                       # full run, at most 30 rounds
+python main.py                       # full run: stops when the Critic says so, at most 30 rounds
 python main.py --max-rounds 5        # optional shorter run
 ```
+
+The key is read from `.env` (`LEHMUS_API_KEY`). `.env` is in `.gitignore`, so
+the key is never committed.
 
 Each run writes to a new folder, `output/run_YYYYMMDD_HHMMSS/`:
 
 | File | Content |
 |---|---|
-| `round_01.png`, `round_02.png`, … | The canvas after the Painter's turn in each round |
-| `round_01_critique.md`, … | The Critic's review of that round |
-| `progression.png` | All rounds side by side, to show the progression |
+| `round_001.png`, `round_002.png`, … | The canvas after the Painter's turn in each round |
+| `round_001_critique.md`, … | The Critic's review of that round |
+| `conversation_log.txt` | The full Painter ↔ Critic conversation: every tool call and its result, the Painter's replies, the Critic's reviews, and the stop |
+| `progression.png` | All rounds side by side |
 
-The console prints every tool call the Painter makes and every review the
-Critic writes.
+The same conversation is printed to the console during the run.
 
-## Results
+### Optional: run in ADK's web UI
 
-The submitted run is
-[`output/run_20261202_224543/`](output/run_20261202_224543/), with its log in
-[`run_log.txt`](run_log.txt). It finished after **10 rounds**: the Critic gave
-10/10, wrote `DECISION: STOP` and called `exit_loop`, which ended the
-`LoopAgent`. The Critic's scores went up steadily:
+The same agent also runs in ADK's built-in developer UI, which shows the
+conversation in the browser:
 
-| Round | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Score | 5 | 5 | 6 | 7 | 7 | 7 | 7 | 8 | 9 | 10 → STOP |
+```bash
+adk web .                            # from the project root, with the venv active
+```
 
-Two earlier full runs during development ran all 30 rounds without the
-Critic stopping. What was learned from them is described under Reflection.
+1. Open <http://127.0.0.1:8000> and choose **`painter_critic`** in the
+   top-left list.
+2. Type any message, for example `Start painting.`, and send it. The
+   `LoopAgent` then runs the rounds by itself.
+3. The chat shows every Painter tool call and every Critic review. Click an
+   event to see its details.
+4. Images and reviews are saved to `output/<session id>/` (`round_001.png`,
+   `round_001_critique.md`, …).
 
-## Architecture
+`main.py` is still the main way to run the project: it also writes the full
+`conversation_log.txt` and builds `progression.png`. In the web UI the
+conversation lives in the browser.
+
+## Submitted run: images and conversation log
+
+Everything from the submitted run is in
+[`output/run_20261202_233929/`](output/run_20261202_233929/):
+
+- **Images from every round:** [`round_001.png`](output/run_20261202_233929/round_001.png),
+  [`round_002.png`](output/run_20261202_233929/round_002.png),
+  [`round_003.png`](output/run_20261202_233929/round_003.png)
+- **Full Painter ↔ Critic conversation log:**
+  [`conversation_log.txt`](output/run_20261202_233929/conversation_log.txt). It has every
+  tool call with its result, the Painter's replies, the Critic's complete
+  reviews, and the stop.
+- **The Critic's reviews as separate files:** `round_001_critique.md` …
+  `round_003_critique.md`
+- **Progression sheet:** [`progression.png`](output/run_20261202_233929/progression.png),
+  also shown at the top of this README
+
+The run finished after **3 rounds**. In round 3 the Critic marked every
+checklist item YES with QUALITY 4/4 (10/10) and decided STOP, which ended the
+`LoopAgent` through `exit_loop`.
+
+| Round | Painter tool calls | Critic checklist (sky, sun, mountains, lake, tree, clouds) | Quality | Score | Decision |
+|---|---|---|---|---|---|
+| 1 | 9 | YES, NO, YES, NO, NO, NO | 1/4 | 2/10 | CONTINUE |
+| 2 | 8 | all YES | 3/4 | 9/10 | CONTINUE |
+| 3 | 22 | all YES | 4/4 | 10/10 | **STOP** |
+
+All 39 tool calls succeeded.
+
+## Design pattern and why
+
+**Pattern: Generator–Critic loop**, also called evaluator–optimizer or
+iterative refinement. A generator (the Painter) produces something, an
+evaluator (the Critic) judges it against the goal and gives feedback, and the
+generator refines it. This repeats until the evaluator is satisfied or a
+round limit is reached.
 
 ```
 LoopAgent "painter_critic_loop"          (max_iterations = 30)
  ├── LlmAgent "painter"   tools: draw_rectangle, draw_circle, draw_line,
  │                               draw_polygon, fill_gradient, clear_canvas
- └── LlmAgent "critic"    tools: exit_loop  (ADK built-in)
+ └── LlmAgent "critic"    tools: exit_loop   (ADK built-in)
 ```
 
-One iteration of the `LoopAgent` is one round: (1) the Painter draws or
-refines, (2) the Critic reviews. Both agents use **Gemma4 26B MoE** on Lehmus
-AI through ADK's `LiteLlm` wrapper (`openai/<model-id>`).
+Why this pattern:
+- **It matches the task.** Draw, then review, then improve, then review again,
+  with the reviewer deciding when to stop. A single agent that draws and then
+  judges its own work tends to approve itself. Keeping two roles keeps the
+  review honest.
+- **ADK supports it directly.** A `LoopAgent` runs its sub-agents in order
+  (Painter, then Critic), so one iteration is exactly one round.
+  `max_iterations=30` sets the round limit. The Critic stops the loop with
+  ADK's built-in **`exit_loop`** tool, which sets `escalate=True`, and the
+  `LoopAgent` ends on that. No Python loop drives the agents: `main.py` calls
+  `runner.run_async()` once, and its `async for` only logs the events ADK
+  streams back. ADK 2.14.1 shows a `DeprecationWarning` for `LoopAgent`,
+  which the assignment allows because the version is pinned.
+- **Separate roles.** Each agent has its own instruction, tools and
+  temperature:
+  - The **Painter** knows it is *drawing*. It gets the subject, the coordinate
+    system, the round number, the Critic's latest feedback and a list of
+    everything already on the canvas. Its only way to act is through the
+    drawing tools.
+  - The **Critic** knows it is *evaluating visual output*. It must judge only
+    what it sees in the image, not what the Painter claims. Its reply always
+    has the same order: `OBSERVATION` (a factual description of the image),
+    then a `CHECKLIST` with a strict YES/NO test for each of the six
+    required elements, then `QUALITY` (0–4), `SCORE` (YES count + quality),
+    and `DECISION`. After that come `WHAT WORKS / WHAT TO CHANGE / NEXT
+    STEPS`. Each next step names a tool, approximate coordinates and a hex
+    colour, so the Painter can act on it directly. Its only tool is
+    `exit_loop`, so it can stop the process but cannot draw.
+
+Both agents use **Gemma4 26B MoE** on Lehmus AI (text and image input, tool
+calling) through ADK's `LiteLlm` wrapper (`openai/<model-id>`).
 
 | File | Purpose |
 |---|---|
 | [`painter_critic/agent.py`](painter_critic/agent.py) | Model setup, the two `LlmAgent`s and the `LoopAgent` (`root_agent`) |
+| [`painter_critic/prompts.py`](painter_critic/prompts.py) | Subject prompt and the two instruction providers |
 | [`painter_critic/tools.py`](painter_critic/tools.py) | The 6 drawing tools |
 | [`painter_critic/canvas.py`](painter_critic/canvas.py) | The 200×200 Pillow canvas, one per session, protected by a lock, with a drawing history |
 | [`painter_critic/callbacks.py`](painter_critic/callbacks.py) | Round counter, attaching the image, saving PNG and review files |
-| [`painter_critic/prompts.py`](painter_critic/prompts.py) | Subject prompt and the two instruction providers |
-| [`main.py`](main.py) | Creates the session and calls `runner.run_async` once |
+| [`painter_critic/conversation_log.py`](painter_critic/conversation_log.py) | Writes the conversation to the console and to `conversation_log.txt` |
+| [`main.py`](main.py) | Creates the session, calls `runner.run_async` once, builds `progression.png` |
 
-## Design decisions
+## Tools and why
 
-**ADK does the orchestration, not Python loops.** The rounds are a `LoopAgent`
-with `max_iterations=30`. `main.py` calls `runner.run_async()` once; the
-`async for` in it only prints the events ADK streams back. The Critic stops
-the process with ADK's built-in `exit_loop` tool, which sets
-`escalate=True`, and the `LoopAgent` ends on that. ADK 2.14.1 shows a
-`DeprecationWarning` for `LoopAgent`; the assignment allows this because the
-version is pinned.
+The Painter has **six tools**. Each one draws many pixels per call, so
+progress is visible every round; with single-pixel tools a painting would
+need thousands of calls. Each tool matches a kind of shape in the subject:
+
+| Tool | What it does | Why it's needed |
+|---|---|---|
+| `fill_gradient(x1, y1, x2, y2, start_color, end_color, vertical)` | Smooth two-colour gradient over a rectangle | The purple-to-orange **sky** and the colour of the **lake**. A sunset is mostly a gradient, which one tool call can draw. |
+| `draw_polygon(points, color)` | Filled shape through any number of points | **Mountain ranges**, shorelines and uneven tree crowns. Shapes that rectangles and circles can't make. |
+| `draw_circle(center_x, center_y, radius, color, filled)` | Filled or outlined circle | The **sun**, round **tree crowns**, and **clouds** made of overlapping circles |
+| `draw_line(x1, y1, x2, color, width, y2=None)` | Straight line with a width | Thin details: the **shimmering reflection lines** on the water, tree trunks and branches |
+| `draw_rectangle(x1, y1, x2, y2, color, filled)` | Filled or outlined rectangle | Solid blocks of colour: water areas, ground, tree trunks, covering mistakes |
+| `clear_canvas(color)` | Erases everything | Starting over when a painting is beyond repair. The prompt says to use it only if the Critic asks for it. |
+
+The Critic has one tool, ADK's built-in `exit_loop`, which it calls to stop
+the drawing process.
+
+How the tools are built:
+- **Checked arguments.** Colours, radius, line width and the number of polygon
+  points are validated. A bad call returns a readable error such as
+  `"radius must be between 1 and 150 pixels."`, which the model can correct
+  instead of crashing the run.
+- **Forgiving about small model mistakes.** In test runs Gemma often:
+  wrapped colours in extra quotes (`"\"#FFA500\""`, 185 failed calls in one
+  run), left out `y2` for horizontal lines (116 failed calls), and dropped the
+  last number of a polygon's point list (22 failed calls). The tools now
+  strip quotes, treat a missing `y2` as a horizontal line (documented in the
+  docstring), and drop an unpaired last number, because a polygon closes
+  itself anyway. One run went from 301 failed calls out of 741 to 0 failed
+  calls out of 39 in the submitted run.
+- **Safe when tools run in parallel.** Gemma often asks for several tool calls
+  in one response, and ADK can run them at the same time. Every change to the
+  canvas happens inside a lock, so parallel calls can't overwrite each
+  other's work.
+- **The docstrings are the tool manual.** ADK builds each tool's schema from
+  its signature and docstring, so every docstring explains the coordinate
+  system and gives an example.
+
+## Other design choices
 
 **Both agents really see the canvas.** A `before_model_callback` on each agent
-adds the current canvas as a `google.genai.types.Part` with `inline_data`
-(PNG) to the request. LiteLLM turns it into an OpenAI `image_url` message, so
+adds the current canvas to the request as a `google.genai.types.Part` with
+`inline_data` (PNG). LiteLLM turns it into an OpenAI `image_url` message, so
 Gemma gets the actual pixels, not a description. For the Painter this runs
 before *every* model call in its turn, so after each batch of tool calls it
 sees the updated picture and doesn't have to guess where things are.
 
-**The Painter knows what is already on the canvas.** Every successful tool
-call adds a line to the canvas's drawing history, for example
+**The Painter knows what is already on the canvas.** Every successful tool call
+adds a line to the canvas's drawing history, for example
 `filled circle centre (100, 120) r=25 in #FFD700`. The Painter's instruction
-includes this numbered history, so it can fix a specific shape at its exact
-coordinates instead of guessing from the image. Together with the attached
-image this gives the Painter both what the canvas looks like and how it was
-drawn.
+includes this numbered history, so it can change a specific shape at its
+exact coordinates. Together with the image this gives the Painter both what
+the canvas looks like and how it was drawn.
 
-**Clearly separate roles.** The Painter's instruction says it is drawing, and
-it gets the subject, the coordinate system, the round number and the Critic's
-latest feedback. The Critic's instruction says it is evaluating what it sees,
-and it gets the subject, its own feedback from the previous round (so it can
-check whether that was followed) and a fixed output format:
-`SCORE / WHAT WORKS / WHAT TO CHANGE / NEXT STEPS / DECISION`. The score
-uses a fixed rubric: 1 point for each of the six required elements, plus up
-to 4 points for overall quality. That keeps scores comparable from round to
-round. Its next steps
-have to name a tool, approximate coordinates and a hex colour, so they can be
-acted on.
+**The Painter knows how to layer.** Its instruction has a 7-step layering
+recipe: sky → sun centred on the horizon → water drawn *over* the sun's lower
+half → mountains → reflection → tree → clouds. A hard rule says that after
+redrawing the sun it must redraw the water, mountains and reflection. The
+Critic knows the same order and says which layers must be redrawn when it
+suggests a change. Without this, one test run spent 27 rounds unable to fix
+a sun that showed on the water.
 
 **Feedback goes through session state.** The Critic has
-`output_key="critic_feedback"`. The Painter's instruction is a function of the
-session state (an ADK `InstructionProvider`), so each round it reads the
-newest feedback from state. Both agents use `include_contents="none"`. The
-image already shows the full picture, so older chat history would only add
-tokens; each agent gets its instruction, the current turn and the image.
+`output_key="critic_feedback"`. The Painter's instruction is an ADK
+`InstructionProvider`, a function of session state, so each round it includes
+the newest feedback. The Critic's instruction also includes its own previous
+feedback, so it can check whether the Painter followed it, and its score
+history (kept in session state by a callback).
 
-**Clear stopping rule.** The Critic must choose STOP and call `exit_loop`
-when its score is at least 7/10 and all six elements are present. The prompt
-says that writing "STOP" without calling the tool does not end the run.
-Otherwise the loop stops at 30 rounds. The Painter runs at temperature 0.2
-and the Critic at 0.2, so edits and reviews stay consistent.
+**Small, focused prompts.** Both agents use `include_contents="none"`. The image
+already shows the full picture, so older chat history would only add tokens.
+Each request has the instruction, the current turn and the current image.
 
-**Tools that draw many pixels.** There are six tools: rectangle, circle,
-line, polygon, gradient and clear. Each one changes many pixels per call, so
-there is visible progress every round. All arguments are checked (colours,
-radius, line width, number of polygon points), and a bad call returns a
-readable error the model can correct instead of crashing the run.
+**Clear stopping rule.** The Critic decides STOP only when all six checklist
+items are YES and QUALITY is 4/4 (10/10). It then writes `DECISION: STOP` and
+calls `exit_loop`. Otherwise the run ends at 30 rounds. The bar is high on
+purpose: with a lower bar (7/10) the Critic stopped after only 2 rounds, which
+shows little iterative improvement.
 
-**Safe when tools run in parallel.** Gemma often asks for several tool calls
-in one response, and ADK can run them at the same time. The canvas is a
-Pillow image in a registry keyed by session id, and every change happens
-inside a lock, so parallel tool calls can't overwrite each other's work.
+**Making sure a STOP decision really stops the loop.** In testing, Gemma often
+wrote `DECISION: STOP` and then ended its reply *without* calling
+`exit_loop`, so the loop kept going. A second `after_model_callback` on the
+Critic, `ensure_stop_calls_exit_loop`, handles this: if the reply says
+`DECISION: STOP` but has no `exit_loop` call, it adds that call. ADK then runs
+the real built-in `exit_loop` tool, which escalates and ends the `LoopAgent`.
+It never adds a call when the Critic decides CONTINUE, so the decision stays
+the Critic's. Each time it steps in, the conversation log says so with a `⚙️`
+line. In the submitted run it stepped in once, in round 3.
 
-**Lessons from short test runs, applied to the prompts.**
-1. In an early run the Painter repainted the whole sky with `fill_gradient` in
-   round 2 and erased the clouds it had drawn in round 1. The Painter's
-   instruction now says to keep what already works and make targeted edits.
-2. The Critic suggested "low opacity" clouds, which the tools can't do. The
-   Critic's instruction now says the tools draw only solid, opaque colours.
+**Low temperatures.** Painter 0.2 and Critic 0.0, so edits stay small and
+scores stay consistent between rounds.
 
-**Saving the final review.** When the Critic stops, its response has both text
-and the `exit_loop` call. ADK's `output_key` doesn't save text from responses
-that contain a function call, so an `after_model_callback` writes every review
-to `round_NN_critique.md`, including the last one.
+**Saving the final review.** When the Critic stops, its response contains both
+the review text and the `exit_loop` call. ADK's `output_key` doesn't save text
+from a response that contains a function call, so an `after_model_callback`
+writes every review to `round_NNN_critique.md`, including the last one.
 
-**Keeping the API key secret.** The key is read from `.env` with
-`python-dotenv`. `.env` is listed in `.gitignore`, and only `.env.example`
-(with no key) is committed.
+## Observations on the Painter's output images
 
-## Reflection
+### The submitted run (3 rounds)
 
 **What went well**
-- The Critic really uses the image. Its reviews describe things only the
-  picture shows: a sun bleeding into the lake, clouds that disappeared,
-  a tree that "looks like a lollipop". The Painter fixed them in the next
-  round.
-- The ADK pieces fit the task well: a `LoopAgent` for rounds, `exit_loop` to
-  stop, `output_key` and session state to pass feedback, callbacks to attach
-  images and save files. No hand-written orchestration was needed.
-- In the final run the painting improved steadily (5 → 10) and stopped by
-  itself after 10 rounds, with an image saved for every round.
+- **Each round made a clear, visible improvement**, driven by the Critic's
+  feedback:
+  - *Round 1:* the sky, mountains and half-set sun were already there, but
+    the Critic marked the lake, tree and clouds NO ("the tree silhouette and
+    clouds are completely missing", the lake "should have more reflection
+    lines").
+  - *Round 2:* the Painter added a dark tree on the left shore, turned the
+    water into a blue-black lake and added reflection lines. Every checklist
+    item became YES, and the remaining feedback was "the clouds are perfect
+    circles" and "only two reflection lines".
+  - *Round 3:* the Painter turned the single circles into fuller cloud
+    clusters of overlapping circles, and added a column of reflection lines
+    that get narrower further down. The Critic gave 10/10 and stopped.
+- **The Critic really looks at the image.** Its OBSERVATION lines describe
+  what is actually on the canvas: in round 1 "there is no tree and no clouds
+  present"; in round 2 "a dark silhouette of a tree with a trunk and round
+  crown on the left. Two pink circles are in the upper sky", which led to its
+  feedback that the clouds were "perfect circles".
+- **The layering works.** The sun stays half hidden behind the mountains and
+  never shows on the water, which was the hardest part in earlier test runs.
 
-**What went wrong, and how it was fixed**
-1. *The Critic never stopped (runs 1 and 2).* With the rule "STOP only if
-   ≥ 8 and every element clearly recognisable, be demanding", the Critic gave
-   8–8.5/10 several times and still wrote CONTINUE. Both runs went all 30
-   rounds. Fix: a stop rule with no room for interpretation (≥ 7 and all six
-   elements present means STOP, and STOP means calling `exit_loop`).
-2. *Extra rounds made the picture worse.* Run 1 looked best around rounds
-   20–24 and then fell apart: the reflection was erased and the sun ended up
-   covering the mountains. Stopping on time matters as much as improving.
-3. *The Painter kept starting over (run 2).* It only saw the image and the
-   feedback, not how it had drawn things, so it guessed coordinates again and
-   repainted whole areas (rounds 6, 12, 18, 26, 29). Scores jumped between 2
-   and 7. Fix: the drawing history in the prompt, small focused edits after
-   round 1, and a lower Painter temperature. Run 3 then improved steadily.
-4. *Inconsistent scores.* Without a rubric the same picture could get very
-   different scores. Fix: the six-element checklist.
-5. *Remaining weakness:* the Critic can be generous at the end. It gave the
-   final picture 10/10, although the tree's trunk is mostly hidden by its
-   crown and the lake has visible rectangular colour bands. A vision model
-   at 200×200 pixels misses small flaws. A stricter rubric (for example a
-   separate check for the trunk) or a second Critic would help.
+**What went wrong or could be better**
+- **The Critic is generous at the end.** 10/10 is a lot for this picture:
+  only a thin crescent of the sun shows above the mountains (the subject asks
+  for a *large, glowing* sun), the tree is a plain grey-black lollipop shape,
+  and the lake is one flat colour. A 200×200 flat-colour image is small, and
+  the model tends to approve once every checklist item is met.
+- **The Critic's arithmetic is not always exact.** In round 1 it counted 2
+  YES plus quality 1 and wrote 2/10 instead of 3/10.
+- **Results change between runs.** The model's output is not deterministic,
+  so running the code again will produce a different picture and a different
+  number of rounds.
+- **The Critic missed something in round 1.** A yellow crescent of the sun
+  was visible behind the mountains, but the Critic marked "sun half set" NO
+  and its observation doesn't mention the sun.
+
+### What we learned in development (earlier full runs, not submitted)
+
+1. **The Critic would not stop.** With "STOP only at ≥ 8 and be demanding",
+   it gave 8–8.5/10 several times and still wrote CONTINUE, so two full runs
+   went all 30 rounds. Moving the decision right after the checklist, before
+   the critique, made its decisions consistent with its own checklist.
+2. **More rounds can make the picture worse.** In a 30-round run the best
+   picture appeared around rounds 20–24. Later the Painter erased the
+   reflection and drew the sun over the mountains. Stopping on time matters
+   as much as improving.
+3. **Without memory the Painter kept starting over.** It only saw the image,
+   so it guessed coordinates again and repainted whole areas. The drawing
+   history in its prompt made its edits precise.
+4. **Small model mistakes in tool calls broke whole runs.** In one run 41% of
+   the Painter's tool calls failed (quoted colours, missing `y2`), so it
+   couldn't carry out the feedback and the score stayed around 4–6. The
+   forgiving tools fixed this.
+5. **Layer order is domain knowledge the model lacks.** The Painter kept
+   drawing the sun as a full circle on top of everything, and the Critic even
+   suggested "draw a larger sun". Both prompts now explain the layer order.
+6. **Saying STOP is not calling STOP.** The Critic often wrote STOP without
+   calling `exit_loop`, hence `ensure_stop_calls_exit_loop`.
+7. **A low bar gives a short story.** At 7/10 the Critic stopped after 2
+   rounds. Raising the bar to 10/10 gave three rounds with a visible change in
+   each.
