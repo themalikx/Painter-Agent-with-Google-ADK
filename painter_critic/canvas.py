@@ -45,11 +45,19 @@ class Canvas:
             return "(nothing drawn yet: the canvas is blank)"
         return "\n".join(f"{number}. {entry}" for number, entry in entries)
 
-    def to_png_bytes(self) -> bytes:
+    def to_png_bytes(self, scale: int = 1) -> bytes:
+        """Encode the canvas as PNG, optionally enlarged `scale` times.
+
+        Enlarging uses nearest-neighbour resampling, so every canvas pixel
+        becomes a sharp scale x scale block and no detail is invented.
+        """
         with self.lock:
-            buffer = io.BytesIO()
-            self.image.save(buffer, format="PNG")
-            return buffer.getvalue()
+            image = self.image.copy()
+        if scale > 1:
+            image = image.resize((self.size * scale, self.size * scale), Image.NEAREST)
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return buffer.getvalue()
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

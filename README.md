@@ -86,31 +86,34 @@ conversation lives in the browser.
 ## Submitted run: images and conversation log
 
 Everything from the submitted run is in
-[`output/run_20261202_233929/`](output/run_20261202_233929/):
+[`output/run_20261203_001351/`](output/run_20261203_001351/):
 
-- **Images from every round:** [`round_001.png`](output/run_20261202_233929/round_001.png),
-  [`round_002.png`](output/run_20261202_233929/round_002.png),
-  [`round_003.png`](output/run_20261202_233929/round_003.png)
+- **Images from every round:** [`round_001.png`](output/run_20261203_001351/round_001.png) …
+  [`round_005.png`](output/run_20261203_001351/round_005.png)
 - **Full Painter ↔ Critic conversation log:**
-  [`conversation_log.txt`](output/run_20261202_233929/conversation_log.txt). It has every
+  [`conversation_log.txt`](output/run_20261203_001351/conversation_log.txt). It has every
   tool call with its result, the Painter's replies, the Critic's complete
   reviews, and the stop.
 - **The Critic's reviews as separate files:** `round_001_critique.md` …
-  `round_003_critique.md`
-- **Progression sheet:** [`progression.png`](output/run_20261202_233929/progression.png),
+  `round_005_critique.md`
+- **Progression sheet:** [`progression.png`](output/run_20261203_001351/progression.png),
   also shown at the top of this README
 
-The run finished after **3 rounds**. In round 3 the Critic marked every
-checklist item YES with QUALITY 4/4 (10/10) and decided STOP, which ended the
-`LoopAgent` through `exit_loop`.
+The run finished after **5 rounds**. In round 5 the Critic marked every
+checklist item YES with QUALITY 4/4, decided STOP and called `exit_loop`
+itself, which ended the `LoopAgent`. The safety net described below was not
+needed.
 
-| Round | Painter tool calls | Critic checklist (sky, sun, mountains, lake, tree, clouds) | Quality | Score | Decision |
+| Round | Painter tool calls | Critic checklist (sky, sun, mountains, lake, tree, clouds) | Quality | Score written | Decision |
 |---|---|---|---|---|---|
-| 1 | 9 | YES, NO, YES, NO, NO, NO | 1/4 | 2/10 | CONTINUE |
-| 2 | 8 | all YES | 3/4 | 9/10 | CONTINUE |
-| 3 | 22 | all YES | 4/4 | 10/10 | **STOP** |
+| 1 | 8 | YES, NO, NO, NO, YES, NO | 2/4 | 3/10 | CONTINUE |
+| 2 | 16 | YES, YES, YES, YES, NO, YES | 3/4 | 5/10 | CONTINUE |
+| 3 | 2 | YES, NO, YES, YES, YES, YES | 3/4 | 5/10 | CONTINUE |
+| 4 | 6 | YES, YES, YES, NO, YES, YES | 3/4 | 5/10 | CONTINUE |
+| 5 | 5 | all YES | 4/4 | 10/10 | **STOP** |
 
-All 39 tool calls succeeded.
+All 37 tool calls succeeded. (In rounds 2–4 the Critic wrote 5/10 although
+its own checklist adds up to 8/10; see Observations.)
 
 ## Design pattern and why
 
@@ -148,10 +151,10 @@ Why this pattern:
     drawing tools.
   - The **Critic** knows it is *evaluating visual output*. It must judge only
     what it sees in the image, not what the Painter claims. Its reply always
-    has the same order: `OBSERVATION` (a factual description of the image),
-    then a `CHECKLIST` with a strict YES/NO test for each of the six
-    required elements, then `QUALITY` (0–4), `SCORE` (YES count + quality),
-    and `DECISION`. After that come `WHAT WORKS / WHAT TO CHANGE / NEXT
+    has the same order: `OBSERVATION` (a factual description of the image
+    with approximate pixel positions), then a `CHECKLIST` with a strict,
+    measurable YES/NO test for each of the six required elements, then
+    `QUALITY` (0–4), `SCORE` (YES count + quality), and `DECISION`. After that come `WHAT WORKS / WHAT TO CHANGE / NEXT
     STEPS`. Each next step names a tool, approximate coordinates and a hex
     colour, so the Painter can act on it directly. Its only tool is
     `exit_loop`, so it can stop the process but cannot draw.
@@ -217,6 +220,32 @@ Gemma gets the actual pixels, not a description. For the Painter this runs
 before *every* model call in its turn, so after each batch of tool calls it
 sees the updated picture and doesn't have to guess where things are.
 
+**The image is enlarged 3× for the model.** At 200×200 the model missed small
+details: it gave 10/10 to a painting whose tree had lost its trunk and which
+had only one cloud. The copy sent to the model is therefore enlarged to
+600×600 with nearest-neighbour resampling (sharp pixel blocks, nothing
+invented), and the request text says that coordinates refer to the 200×200
+canvas. Tested on the same image, the Critic then answered "tree: NO,
+clouds: NO" (4/10) instead of 10/10. The saved PNG files stay 200×200.
+
+**The Critic's checks are measurable.** Vague checks like "the sun is
+partially visible" were ticked YES for a thin sliver of sun. Each check now
+names something the Critic can measure in the image. For example: the sun is
+a half-disc about 40–70 px wide sitting in a gap between the mountains; at
+least 4 reflection lines centred within about 15 px of the sun's centre; a
+trunk at least about 4×10 px below a wider crown; 2–4 cloud clusters that are
+wider than tall. QUALITY starts at 4 and loses a point for each problem from
+a fixed list: an element not recognisable at thumbnail size, an element
+hidden by another, stray shapes, an unbalanced layout. The Critic also sees
+the Painter's drawing log, **only to name exact coordinates** in its next
+steps; it is told to judge the appearance from the image alone. Before the
+full runs, the stricter Critic was tested on saved images: it gave CONTINUE
+to three earlier paintings that the old Critic had rated 10/10, and STOP to
+a reference painting drawn with the same six tools. The Painter's layering
+recipe uses the same targets (sun in a valley, reflection centred on the
+sun's x, trunk before crown, clouds as clusters of 3 circles), so the
+Painter knows how to pass each check.
+
 **The Painter knows what is already on the canvas.** Every successful tool call
 adds a line to the canvas's drawing history, for example
 `filled circle centre (100, 120) r=25 in #FFD700`. The Painter's instruction
@@ -257,7 +286,13 @@ Critic, `ensure_stop_calls_exit_loop`, handles this: if the reply says
 the real built-in `exit_loop` tool, which escalates and ends the `LoopAgent`.
 It never adds a call when the Critic decides CONTINUE, so the decision stays
 the Critic's. Each time it steps in, the conversation log says so with a `⚙️`
-line. In the submitted run it stepped in once, in round 3.
+line. In the submitted run the Critic called `exit_loop` itself, so the
+safety net did not step in.
+
+**Requests that hang don't freeze the run.** In one test run a single model
+request hung for minutes; LiteLLM's default would wait 600 s. Each request now
+has a 90 s timeout and up to 3 attempts, set through ADK's
+`GenerateContentConfig.http_options`, which ADK passes on to LiteLLM.
 
 **Low temperatures.** Painter 0.2 and Critic 0.0, so edits stay small and
 scores stay consistent between rounds.
@@ -269,44 +304,47 @@ writes every review to `round_NNN_critique.md`, including the last one.
 
 ## Observations on the Painter's output images
 
-### The submitted run (3 rounds)
+### The submitted run (5 rounds)
 
 **What went well**
-- **Each round made a clear, visible improvement**, driven by the Critic's
-  feedback:
-  - *Round 1:* the sky, mountains and half-set sun were already there, but
-    the Critic marked the lake, tree and clouds NO ("the tree silhouette and
-    clouds are completely missing", the lake "should have more reflection
-    lines").
-  - *Round 2:* the Painter added a dark tree on the left shore, turned the
-    water into a blue-black lake and added reflection lines. Every checklist
-    item became YES, and the remaining feedback was "the clouds are perfect
-    circles" and "only two reflection lines".
-  - *Round 3:* the Painter turned the single circles into fuller cloud
-    clusters of overlapping circles, and added a column of reflection lines
-    that get narrower further down. The Critic gave 10/10 and stopped.
-- **The Critic really looks at the image.** Its OBSERVATION lines describe
-  what is actually on the canvas: in round 1 "there is no tree and no clouds
-  present"; in round 2 "a dark silhouette of a tree with a trunk and round
-  crown on the left. Two pink circles are in the upper sky", which led to its
-  feedback that the clouds were "perfect circles".
-- **The layering works.** The sun stays half hidden behind the mountains and
-  never shows on the water, which was the hardest part in earlier test runs.
+- **The final painting is clear and has every element of the subject:** a
+  smooth purple-to-orange sky, a large half-set sun, a dark mountain range, a
+  dark lake with a column of reflection lines centred under the sun that get
+  shorter further down, a tree with a trunk and a round crown on the left
+  shore, and three puffy pink clouds.
+- **Every round fixed exactly what the Critic flagged:**
+  - *Round 1 → 2:* "The reflection in the lake needs more lines" and the
+    clouds were missing. The Painter added a column of 4 reflection lines
+    and turned the clouds into clusters of overlapping circles.
+  - *Round 2 → 3:* "The tree needs a distinct, rectangular trunk beneath the
+    circular crown … rather than a floating circle." The Painter added the
+    trunk.
+  - *Round 3 → 4:* "The sun is currently being 'cut' by a mountain peak. It
+    should be framed in a valley." The Painter reshaped the mountains.
+  - *Round 4 → 5:* "Instead of one single line, it needs a series of at
+    least 4 horizontal … lines of decreasing width, centered under the sun."
+    The Painter redrew the reflection, and the Critic then stopped.
+- **The Critic's feedback is specific and follows the layers.** Its next
+  steps name a tool, coordinates and colours, and the Painter carried them
+  out with only 2–16 tool calls per round.
+- **The Critic stopped the run by itself**, calling `exit_loop` without the
+  safety net.
 
 **What went wrong or could be better**
-- **The Critic is generous at the end.** 10/10 is a lot for this picture:
-  only a thin crescent of the sun shows above the mountains (the subject asks
-  for a *large, glowing* sun), the tree is a plain grey-black lollipop shape,
-  and the lake is one flat colour. A 200×200 flat-colour image is small, and
-  the model tends to approve once every checklist item is met.
-- **The Critic's arithmetic is not always exact.** In round 1 it counted 2
-  YES plus quality 1 and wrote 2/10 instead of 3/10.
+- **Fixing one thing broke another (round 4).** When the Painter reshaped the
+  mountains in round 4 it also repainted the water, which erased the
+  reflection; the Critic caught it ("lake: NO") and it was restored in round
+  5. The layering rules reduce this kind of side effect but don't remove it.
+- **Some flaws remain.** The right-hand mountain slope still overlaps the
+  sun's right edge, and a single stray pink circle from round 1 stays at the
+  top left. The Critic didn't mention either, so it is still a little
+  generous at the end.
+- **The Critic's arithmetic is unreliable.** In rounds 2–4 it answered 5 YES
+  with quality 3/4 and wrote "SCORE: 5/10" instead of 8/10. The decisions
+  were still right, because a NO in the checklist always means CONTINUE.
 - **Results change between runs.** The model's output is not deterministic,
   so running the code again will produce a different picture and a different
   number of rounds.
-- **The Critic missed something in round 1.** A yellow crescent of the sun
-  was visible behind the mountains, but the Critic marked "sun half set" NO
-  and its observation doesn't mention the sun.
 
 ### What we learned in development (earlier full runs, not submitted)
 
@@ -333,3 +371,10 @@ writes every review to `round_NNN_critique.md`, including the last one.
 7. **A low bar gives a short story.** At 7/10 the Critic stopped after 2
    rounds. Raising the bar to 10/10 gave three rounds with a visible change in
    each.
+8. **Vague checks give generous scores.** With checks like "partially
+   visible", the Critic gave 10/10 to a thin sliver of sun, a tree without a
+   trunk and clouds that were separate balls. Measurable checks fixed this.
+9. **The model couldn't see small details.** At 200×200 the Critic missed a
+   missing trunk and a missing cloud. Sending a 3× enlarged copy fixed it.
+10. **One hung request froze a whole run.** Hence the 90 s timeout with
+    retries.

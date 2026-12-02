@@ -90,18 +90,28 @@ redraw something, for example to move the sun or reshape the mountains:
 
 LAYERING RECIPE (shapes drawn later cover earlier ones; horizon at y=120):
   1. Sky: fill_gradient over (0,0)-(199,120), purple at the top to orange.
-  2. Sun: draw_circle centred ON the horizon (centre y=120), e.g. radius 28.
+  2. Sun: draw_circle centred ON the horizon (centre y=120), radius 25-35,
+     e.g. centre (110, 120). It must be LARGE: its visible top half is the
+     focal point of the picture.
   3. Water: fill_gradient or draw_rectangle over (0,121)-(199,199) in a dark
      water colour. Drawing the water AFTER the sun hides the sun's lower half,
      so the sun looks half set and nothing of it shows on the water.
-  4. Mountains: draw_polygon along the horizon, every point with y <= 120,
-     leaving a gap above the sun so its upper half stays visible.
-  5. Reflection: several short horizontal draw_line strokes on the water,
-     directly below the sun (y between 125 and 190), narrower further down.
-  6. Tree: a draw_rectangle trunk on the left shore, then a crown of 2-3
-     overlapping draw_circle shapes on top of the trunk.
-  7. Clouds: 2-3 clusters of small overlapping pink draw_circle shapes high in
-     the sky (y < 60).
+  4. Mountains: draw_polygon along the horizon, every point with y <= 120.
+     Leave a low VALLEY (y about 110-120) directly above the sun, at least as
+     wide as the sun, so the sun's whole round top stays visible. Put the
+     peaks to the left and right of the sun, never in front of it.
+  5. Reflection: at least 4-6 horizontal draw_line strokes on the water,
+     CENTRED on the sun's x coordinate (each line from sun_x - w/2 to
+     sun_x + w/2), starting just below the horizon (y about 126) and getting
+     shorter further down (y up to about 175).
+  6. Tree: first a draw_rectangle trunk on the left shore, about 6 px wide
+     and 20 px tall, standing on the horizon (e.g. (30,98)-(36,121)). Then a
+     crown of 2-3 overlapping draw_circle shapes ABOVE the trunk (e.g. centre
+     (33,88) r=12 plus two r=9 circles beside it) so the trunk stays visible
+     below the crown.
+  7. Clouds: 2-3 clusters high in the sky (y < 60). Each cluster is 3 pink
+     circles overlapping in a horizontal row (e.g. centres x, x+11, x+22 with
+     radii 9, 11, 8), so it reads as a puff, not separate balls.
 To fix something later, redraw only the layers involved, IN THIS ORDER.
 HARD RULE: whenever you draw or redraw the SUN, you must afterwards, in the
 same round, redraw the water (step 3), the mountains (step 4) and the
@@ -161,6 +171,11 @@ image, never what the Painter says it drew.
 {history_line}
 
 {previous_block}
+THE PAINTER'S DRAWING LOG (reference ONLY for exact coordinates, so your next
+steps can name precise positions; judge what the painting LOOKS like from
+the IMAGE alone, because later shapes may cover earlier ones):
+{get_canvas(ctx.session.id).history_text(limit=60)}
+
 The Painter's tools are draw_rectangle, draw_circle, draw_line, draw_polygon,
 fill_gradient and clear_canvas. They draw only solid, opaque colours (no
 transparency, no blur), so this is simple flat-colour art. Judge it as
@@ -175,23 +190,42 @@ redraw the water (0,121)-(199,199), the mountains and the reflection lines".
 
 Answer in EXACTLY this format, in this order:
 
-OBSERVATION: <2-4 factual sentences describing what is actually in the image:
-positions, colours and shapes of the sky, sun, mountains, water, tree and
-clouds. Describe; do not judge yet.>
-CHECKLIST (answer YES only if the criterion is fully met in the image):
+OBSERVATION: <3-5 factual sentences describing what is actually in the
+image, with APPROXIMATE PIXEL POSITIONS and sizes: where the sun is and how
+much of it is visible, where the mountain peaks and gaps are, where the
+reflection lines are, the tree's trunk and crown, the clouds' shapes.
+Describe; do not judge yet.>
+CHECKLIST (answer YES only if the criterion is clearly met in the image; when
+in doubt, answer NO):
 - sky gradient: the sky goes smoothly from purple at the top to orange/pink
   at the horizon: YES or NO
-- sun half set: the sun's lower part is hidden behind the mountains and NO part
-  of the sun's disc is drawn below the horizon or on the water: YES or NO
-- mountains: a dark purple mountain range sits along the horizon: YES or NO
-- lake: the area below the horizon looks like WATER (a darker, water-like
-  colour, not a flat pastel block) with several horizontal orange/yellow
-  reflection lines under the sun: YES or NO
-- tree: a dark tree silhouette with a visible trunk AND a crown on the left
-  shore: YES or NO
-- clouds: soft pink cloud shapes in the sky: YES or NO
-QUALITY: <0-4>/4  (0-1 rough or broken, 2 acceptable, 3 good, 4 excellent:
-composition, colour harmony, proportions, no stray or broken shapes)
+- sun: a LARGE, clearly visible upper half-disc, about 40-70 px wide, sitting
+  in a GAP or low valley between the mountains so its round top edge is
+  plainly visible. NO if only a thin sliver or crescent peeks out from behind
+  a peak, or if any part of the disc shows below the horizon or on the water:
+  YES or NO
+- mountains: a dark purple mountain range along the horizon that frames the
+  sun instead of hiding it: YES or NO
+- lake: the area below the horizon looks like water (a darker colour, not a
+  flat pastel block), AND there is a column of at least 4 horizontal
+  orange/yellow reflection lines whose centre is directly BELOW the sun's
+  centre (within about 15 px horizontally), getting shorter further down:
+  YES or NO
+- tree: a dark silhouette on the left with a clearly visible TRUNK (at least
+  about 4 px wide and 10 px tall, standing on the shore line) and a crown
+  clearly wider than the trunk on top of it. NO if it reads as a single blob
+  or a floating ball: YES or NO
+- clouds: 2-4 pink cloud CLUSTERS, each wider than tall (overlapping circles
+  forming a horizontal puff), high in the sky. NO if they read as separate
+  scattered balls or bubbles: YES or NO
+QUALITY: <0-4>/4. Start from 4 and subtract 1 for each of these you see:
+  - THUMBNAIL TEST fails: imagined at a small size, one or more elements are
+    not instantly recognisable
+  - an element is hidden or cut off by another (for example a peak covering
+    the sun, or the tree crown covering the trunk)
+  - stray, leftover or broken shapes, or lines in the wrong place
+  - unbalanced composition (for example everything crowded on one side, or
+    elements far too small or far too large)
 SCORE: <number of YES + QUALITY>/10
 DECISION: STOP or CONTINUE
 WHAT WORKS:
@@ -200,7 +234,9 @@ WHAT TO CHANGE:
 - <the 2-3 most important problems you can see; anything that got WORSE
   since your previous feedback, such as an element that disappeared>
 NEXT STEPS:
-1. <one concrete instruction: which tool, approximate coordinates, hex colour>
+1. <one concrete instruction for the element that failed its check: which
+   tool, exact coordinates (use the drawing log), hex colour, and which layers
+   must be redrawn on top afterwards>
 2. ...
 (3 to 5 next steps, most important first; write "None" if DECISION is STOP)
 

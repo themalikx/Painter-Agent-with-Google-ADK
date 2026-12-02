@@ -55,8 +55,19 @@ def start_new_round(callback_context: CallbackContext) -> None:
     return None
 
 
+# The model sees small images at low detail: at 200x200 a 6 px tree trunk or
+# a missing cloud was easy to miss. The image sent to the model is therefore
+# enlarged 3x (600x600, sharp pixel blocks). Saved PNG files stay 200x200.
+MODEL_IMAGE_SCALE = 3
+_SCALE_NOTE = (
+    f"The image is shown enlarged {MODEL_IMAGE_SCALE}x for visibility; all "
+    "coordinates refer to the 200x200 canvas (divide image pixels by "
+    f"{MODEL_IMAGE_SCALE})."
+)
+
+
 def _canvas_part(callback_context: CallbackContext) -> types.Part:
-    png = get_canvas(callback_context.session.id).to_png_bytes()
+    png = get_canvas(callback_context.session.id).to_png_bytes(scale=MODEL_IMAGE_SCALE)
     return types.Part(inline_data=types.Blob(mime_type="image/png", data=png))
 
 
@@ -74,7 +85,7 @@ def show_canvas_to_painter(
             parts=[
                 types.Part.from_text(
                     text=f"[Round {_round(callback_context)}] This is the CURRENT "
-                    "canvas (200x200). Look at it before you decide what to draw next."
+                    "canvas. Look at it before you decide what to draw next. " + _SCALE_NOTE
                 ),
                 _canvas_part(callback_context),
             ],
@@ -93,7 +104,7 @@ def show_canvas_to_critic(
             parts=[
                 types.Part.from_text(
                     text=f"[Round {_round(callback_context)}] Here is the Painter's "
-                    "canvas. Review it in the required format."
+                    "canvas. Review it in the required format. " + _SCALE_NOTE
                 ),
                 _canvas_part(callback_context),
             ],
