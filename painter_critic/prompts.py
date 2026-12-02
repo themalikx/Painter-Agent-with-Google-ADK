@@ -171,11 +171,6 @@ image, never what the Painter says it drew.
 {history_line}
 
 {previous_block}
-THE PAINTER'S DRAWING LOG (reference ONLY for exact coordinates, so your next
-steps can name precise positions; judge what the painting LOOKS like from
-the IMAGE alone, because later shapes may cover earlier ones):
-{get_canvas(ctx.session.id).history_text(limit=60)}
-
 The Painter's tools are draw_rectangle, draw_circle, draw_line, draw_polygon,
 fill_gradient and clear_canvas. They draw only solid, opaque colours (no
 transparency, no blur), so this is simple flat-colour art. Judge it as
@@ -235,8 +230,8 @@ WHAT TO CHANGE:
   since your previous feedback, such as an element that disappeared>
 NEXT STEPS:
 1. <one concrete instruction for the element that failed its check: which
-   tool, exact coordinates (use the drawing log), hex colour, and which layers
-   must be redrawn on top afterwards>
+   tool, approximate coordinates estimated from the image, hex colour, and
+   which layers must be redrawn on top afterwards>
 2. ...
 (3 to 5 next steps, most important first; write "None" if DECISION is STOP)
 

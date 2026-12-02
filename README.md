@@ -86,34 +86,31 @@ conversation lives in the browser.
 ## Submitted run: images and conversation log
 
 Everything from the submitted run is in
-[`output/run_20261203_001351/`](output/run_20261203_001351/):
+[`output/run_20261203_002231/`](output/run_20261203_002231/):
 
-- **Images from every round:** [`round_001.png`](output/run_20261203_001351/round_001.png) …
-  [`round_005.png`](output/run_20261203_001351/round_005.png)
+- **Images from every round:** [`round_001.png`](output/run_20261203_002231/round_001.png),
+  [`round_002.png`](output/run_20261203_002231/round_002.png)
 - **Full Painter ↔ Critic conversation log:**
-  [`conversation_log.txt`](output/run_20261203_001351/conversation_log.txt). It has every
+  [`conversation_log.txt`](output/run_20261203_002231/conversation_log.txt). It has every
   tool call with its result, the Painter's replies, the Critic's complete
   reviews, and the stop.
-- **The Critic's reviews as separate files:** `round_001_critique.md` …
-  `round_005_critique.md`
-- **Progression sheet:** [`progression.png`](output/run_20261203_001351/progression.png),
+- **The Critic's reviews as separate files:** `round_001_critique.md`,
+  `round_002_critique.md`
+- **Progression sheet:** [`progression.png`](output/run_20261203_002231/progression.png),
   also shown at the top of this README
 
-The run finished after **5 rounds**. In round 5 the Critic marked every
-checklist item YES with QUALITY 4/4, decided STOP and called `exit_loop`
-itself, which ended the `LoopAgent`. The safety net described below was not
-needed.
+The run finished after **2 rounds**. In round 2 the Critic marked every
+checklist item YES with QUALITY 4/4, wrote `DECISION: STOP`, and the run
+ended through `exit_loop`. (The Critic didn't call the tool itself this
+time, so the safety net described below added the call; the conversation
+log shows this with a `⚙️` line.)
 
-| Round | Painter tool calls | Critic checklist (sky, sun, mountains, lake, tree, clouds) | Quality | Score written | Decision |
+| Round | Painter tool calls | Critic checklist (sky, sun, mountains, lake, tree, clouds) | Quality | Score | Decision |
 |---|---|---|---|---|---|
-| 1 | 8 | YES, NO, NO, NO, YES, NO | 2/4 | 3/10 | CONTINUE |
-| 2 | 16 | YES, YES, YES, YES, NO, YES | 3/4 | 5/10 | CONTINUE |
-| 3 | 2 | YES, NO, YES, YES, YES, YES | 3/4 | 5/10 | CONTINUE |
-| 4 | 6 | YES, YES, YES, NO, YES, YES | 3/4 | 5/10 | CONTINUE |
-| 5 | 5 | all YES | 4/4 | 10/10 | **STOP** |
+| 1 | 9 | YES, YES, YES, **NO**, YES, **NO** | 2/4 | 5/10 | CONTINUE |
+| 2 | 16 | all YES | 4/4 | 10/10 | **STOP** |
 
-All 37 tool calls succeeded. (In rounds 2–4 the Critic wrote 5/10 although
-its own checklist adds up to 8/10; see Observations.)
+All 25 tool calls succeeded.
 
 ## Design pattern and why
 
@@ -236,9 +233,14 @@ least 4 reflection lines centred within about 15 px of the sun's centre; a
 trunk at least about 4×10 px below a wider crown; 2–4 cloud clusters that are
 wider than tall. QUALITY starts at 4 and loses a point for each problem from
 a fixed list: an element not recognisable at thumbnail size, an element
-hidden by another, stray shapes, an unbalanced layout. The Critic also sees
-the Painter's drawing log, **only to name exact coordinates** in its next
-steps; it is told to judge the appearance from the image alone. Before the
+hidden by another, stray shapes, an unbalanced layout. The Critic's only
+input about the painting is the **image itself**. It does not see the
+Painter's drawing log, and its `before_model_callback` replaces the request
+contents with just the canvas image and a one-line note. Without that, ADK
+would pass on the Painter's last message (its own description of what it
+drew), even with `include_contents="none"`. So the Critic's feedback is based
+purely on the visual output, and it estimates coordinates for its next steps
+from the image. Before the
 full runs, the stricter Critic was tested on saved images: it gave CONTINUE
 to three earlier paintings that the old Critic had rated 10/10, and STOP to
 a reference painting drawn with the same six tools. The Painter's layering
@@ -286,8 +288,8 @@ Critic, `ensure_stop_calls_exit_loop`, handles this: if the reply says
 the real built-in `exit_loop` tool, which escalates and ends the `LoopAgent`.
 It never adds a call when the Critic decides CONTINUE, so the decision stays
 the Critic's. Each time it steps in, the conversation log says so with a `⚙️`
-line. In the submitted run the Critic called `exit_loop` itself, so the
-safety net did not step in.
+line. In the submitted run it stepped in once, in round 2. In earlier runs
+with the same mechanism the Critic sometimes called `exit_loop` itself.
 
 **Requests that hang don't freeze the run.** In one test run a single model
 request hung for minutes; LiteLLM's default would wait 600 s. Each request now
@@ -304,44 +306,44 @@ writes every review to `round_NNN_critique.md`, including the last one.
 
 ## Observations on the Painter's output images
 
-### The submitted run (5 rounds)
+### The submitted run (2 rounds)
 
 **What went well**
 - **The final painting is clear and has every element of the subject:** a
-  smooth purple-to-orange sky, a large half-set sun, a dark mountain range, a
-  dark lake with a column of reflection lines centred under the sun that get
-  shorter further down, a tree with a trunk and a round crown on the left
-  shore, and three puffy pink clouds.
-- **Every round fixed exactly what the Critic flagged:**
-  - *Round 1 → 2:* "The reflection in the lake needs more lines" and the
-    clouds were missing. The Painter added a column of 4 reflection lines
-    and turned the clouds into clusters of overlapping circles.
-  - *Round 2 → 3:* "The tree needs a distinct, rectangular trunk beneath the
-    circular crown … rather than a floating circle." The Painter added the
-    trunk.
-  - *Round 3 → 4:* "The sun is currently being 'cut' by a mountain peak. It
-    should be framed in a valley." The Painter reshaped the mountains.
-  - *Round 4 → 5:* "Instead of one single line, it needs a series of at
-    least 4 horizontal … lines of decreasing width, centered under the sun."
-    The Painter redrew the reflection, and the Critic then stopped.
-- **The Critic's feedback is specific and follows the layers.** Its next
-  steps name a tool, coordinates and colours, and the Painter carried them
-  out with only 2–16 tool calls per round.
-- **The Critic stopped the run by itself**, calling `exit_loop` without the
-  safety net.
+  smooth purple-to-orange sky, a large sun half set in a valley between two
+  dark mountain peaks, a dark lake with 5 orange reflection lines centred
+  under the sun that get shorter further down, a tree with a trunk and a
+  round crown on the left shore, and two puffy pink cloud clusters.
+- **The round 1 → 2 change is exactly what the Critic asked for.** After round
+  1 it marked the lake and the clouds NO and wrote: "The clouds are missing;
+  the single pink circle looks like a moon" and "The reflection lines are too
+  few and too long/blocky". Its next steps were to "replace the single pink
+  circle with 2-3 pink cloud clusters using overlapping circles" and to "add
+  more horizontal orange reflection lines … directly beneath the sun, making
+  them shorter as they move further from the center". In round 2 the Painter
+  did both: it replied "I have improved the painting by adding two clusters
+  of soft pink clouds in the sky to replace the single lonely circle. I also
+  added several more horizontal orange reflection lines …". The Critic then
+  marked every check YES.
+- **The Critic judged only from the image.** Its OBSERVATION describes pixel
+  positions it read from the picture, for example "a peak on the left
+  (around x=50) and a peak on the right (around x=170), creating a valley
+  for the sun" and "5 orange horizontal lines of varying lengths centered
+  under the sun".
+- **Round 1 was already good.** The layering recipe meant that the sky, the
+  half-set sun, the mountains and the tree passed their checks in the first
+  round. That is why only one improvement round was needed.
 
 **What went wrong or could be better**
-- **Fixing one thing broke another (round 4).** When the Painter reshaped the
-  mountains in round 4 it also repainted the water, which erased the
-  reflection; the Critic caught it ("lake: NO") and it was restored in round
-  5. The layering rules reduce this kind of side effect but don't remove it.
-- **Some flaws remain.** The right-hand mountain slope still overlaps the
-  sun's right edge, and a single stray pink circle from round 1 stays at the
-  top left. The Critic didn't mention either, so it is still a little
-  generous at the end.
-- **The Critic's arithmetic is unreliable.** In rounds 2–4 it answered 5 YES
-  with quality 3/4 and wrote "SCORE: 5/10" instead of 8/10. The decisions
-  were still right, because a NO in the checklist always means CONTINUE.
+- **Only one improvement step.** Because round 1 was already close, the run
+  shows one visible improvement instead of a long series. In three runs with
+  the final code, two stopped after 2 rounds and one ran 14 rounds (see the
+  next section for why that one was not used).
+- **Small flaws remain.** A small mountain peak touches the sun's disc, the
+  tree trunk is thin, and the lake is one flat colour. The Critic gave 4/4
+  quality anyway, so it is still a little generous.
+- **The Critic wrote STOP but did not call `exit_loop`**, so the safety net
+  had to add the call.
 - **Results change between runs.** The model's output is not deterministic,
   so running the code again will produce a different picture and a different
   number of rounds.
@@ -378,3 +380,12 @@ writes every review to `round_NNN_critique.md`, including the last one.
    missing trunk and a missing cloud. Sending a 3× enlarged copy fixed it.
 10. **One hung request froze a whole run.** Hence the 90 s timeout with
     retries.
+11. **The Critic must see only the image.** Even with `include_contents="none"`,
+    ADK passed the Painter's own description of its drawing to the Critic.
+    The Critic's request is now cut down to the image alone.
+12. **The Critic still has blind spots.** In one 14-round run with the final
+    code, the Painter spent many rounds on the clouds and then, in the last
+    round, painted a flat purple block over the top of the sky, covering the
+    gradient. The Critic still answered "sky gradient: YES" and gave 10/10.
+    That run was not submitted, but it shows that a vision model can miss a
+    large, obvious regression.

@@ -97,7 +97,15 @@ def show_canvas_to_painter(
 def show_canvas_to_critic(
     callback_context: CallbackContext, llm_request: LlmRequest
 ) -> LlmResponse | None:
-    """Critic before_model_callback: attach the painting it has to review."""
+    """Critic before_model_callback: the painting is the Critic's only input.
+
+    With include_contents="none", ADK would still pass on the Painter's last
+    text message (its own description of what it drew). The Critic must judge
+    the visual output, so the request contents are replaced by the canvas
+    image alone. The Critic makes a single model call per round (exit_loop
+    skips the follow-up call), so no tool history is lost.
+    """
+    llm_request.contents = []
     llm_request.contents.append(
         types.Content(
             role="user",
